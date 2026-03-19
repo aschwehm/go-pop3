@@ -58,6 +58,9 @@ type MessageID struct {
 var (
 	lineBreak = []byte("\r\n")
 
+	// UTF-8 BOM (Byte Order Mark) that some mail servers/proxies prepend to messages.
+	utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+
 	respOK      = []byte("+OK")   // `+OK` without additional info
 	respOKInfo  = []byte("+OK ")  // `+OK <info>`
 	respErr     = []byte("-ERR")  // `-ERR` without additional info
@@ -181,11 +184,19 @@ func (c *Conn) ReadOne() ([]byte, error) {
 // and returns a bytes.Buffer of all the read lines.
 func (c *Conn) ReadAll() (*bytes.Buffer, error) {
 	buf := &bytes.Buffer{}
+	isFirst := true
 
 	for {
 		b, _, err := c.r.ReadLine()
 		if err != nil {
 			return nil, err
+		}
+
+		// Strip UTF-8 BOM if present on the first line.
+		// Some mail servers/proxies (e.g., Office 365 via oauth2 proxies) prepend this.
+		if isFirst {
+			b = bytes.TrimPrefix(b, utf8BOM)
+			isFirst = false
 		}
 
 		// "." indicates the end of a multi-line response.
